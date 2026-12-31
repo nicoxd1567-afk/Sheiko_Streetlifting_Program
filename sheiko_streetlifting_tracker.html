@@ -1,0 +1,1482 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Sheiko Streetlifting Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            obsidian: '#090b10',
+            surface: '#11151f',
+            surface2: '#181e2c',
+            line: '#262f45',
+            accent: '#38bdf8',
+            accent2: '#22c55e',
+            warn: '#f59e0b',
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    html, body {
+      background-color: #090b10;
+      color: #f1f5f9;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      overflow-x: hidden;
+    }
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0d111a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #28324a;
+      border-radius: 9999px;
+    }
+    /* Tabular numbers for weights, timers, and tonnage */
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    /* Safe area padding for iOS/Android bottom nav */
+    .pb-safe {
+      padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+    }
+  </style>
+</head>
+<body class="bg-obsidian text-slate-100 min-h-screen antialiased selection:bg-sky-500/30 selection:text-sky-200">
+  <div id="app" class="min-h-screen flex flex-col">
+    <!-- Top Header -->
+    <header class="sticky top-0 z-30 bg-obsidian/90 backdrop-blur-md border-b border-line">
+      <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 7v10" /><path d="M18 7v10" /><path d="M3 10v4" /><path d="M21 10v4" /><path d="M6 12h12" />
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white truncate">
+              Sheiko Streetlifting
+            </h1>
+            <p id="header-subtitle" class="text-xs text-slate-400 truncate">
+              Sin press banca · Offline · LocalStorage
+            </p>
+          </div>
+        </div>
+
+        <!-- Compact Timer Pill (Visible on all tabs when running or quick-open) -->
+        <button
+          id="header-timer-btn"
+          type="button"
+          class="flex items-center gap-2 px-3 py-2 rounded-xl bg-surface2 border border-line hover:border-sky-400/60 active:scale-[0.98] transition text-xs sm:text-sm font-semibold tabular-nums shrink-0"
+          aria-label="Temporizador de descanso"
+        >
+          <span id="timer-dot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+          <span id="header-timer-text" class="text-slate-200">02:00</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Desktop Secondary Navigation (md+) -->
+    <nav class="hidden md:block bg-surface/60 border-b border-line">
+      <div class="max-w-6xl mx-auto px-4 flex items-center gap-2 py-2">
+        <button data-nav="train" class="nav-btn-desktop px-4 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2">
+          <span>Entrenar</span>
+        </button>
+        <button data-nav="max" class="nav-btn-desktop px-4 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2">
+          <span>Máximos</span>
+        </button>
+        <button data-nav="volume" class="nav-btn-desktop px-4 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2">
+          <span>Volumen</span>
+        </button>
+        <button data-nav="backup" class="nav-btn-desktop px-4 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2">
+          <span>Exportar / Backup</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- Main Content Container -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 pt-4 pb-safe md:pb-10">
+      <!-- Toast / Feedback Banner -->
+      <div id="toast-container" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[92vw] max-w-md pointer-events-none flex flex-col gap-2"></div>
+
+      <!-- VIEW 1: ENTRENAR -->
+      <section id="view-train" class="space-y-4">
+        <!-- Phase & Week Selector -->
+        <div class="bg-surface border border-line rounded-2xl p-3 sm:p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="inline-flex rounded-xl bg-obsidian p-1 border border-line">
+              <button id="phase-prep" type="button" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition">
+                Prep_1 (4 sem)
+              </button>
+              <button id="phase-comp" type="button" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition">
+                Comp (2 sem)
+              </button>
+            </div>
+            <div id="session-progress-badge" class="text-xs font-semibold px-3 py-1.5 rounded-full bg-surface2 border border-line text-sky-300 tabular-nums">
+              0 / 0 series
+            </div>
+          </div>
+
+          <!-- Week Pills -->
+          <div id="week-pills" class="grid grid-cols-4 gap-2"></div>
+
+          <!-- Day Pills -->
+          <div id="day-pills" class="grid grid-cols-3 gap-2"></div>
+        </div>
+
+        <!-- Session KPI Summary Strip -->
+        <div id="session-kpis" class="grid grid-cols-3 gap-2.5"></div>
+
+        <!-- Rest Timer Dock (Collapsible / Always accessible) -->
+        <div id="rest-timer-panel" class="bg-surface border border-line rounded-2xl p-3.5 sm:p-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Descanso entre series</div>
+              <div class="flex items-baseline gap-2.5 mt-0.5">
+                <span id="timer-display" class="text-3xl font-extrabold text-white tabular-nums">02:00</span>
+                <span id="timer-status" class="text-xs text-slate-400">Listo</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="timer-toggle" type="button" class="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm transition active:scale-95">
+                Iniciar
+              </button>
+              <button id="timer-reset" type="button" class="px-3.5 py-2.5 rounded-xl bg-surface2 hover:bg-slate-700/60 border border-line text-slate-200 font-semibold text-sm transition active:scale-95">
+                Reset
+              </button>
+            </div>
+          </div>
+          <div class="grid grid-cols-4 gap-2 mt-3">
+            <button type="button" data-preset="90" class="timer-preset py-2 rounded-xl bg-obsidian hover:bg-surface2 border border-line text-xs font-bold text-slate-200 transition tabular-nums">90s</button>
+            <button type="button" data-preset="120" class="timer-preset py-2 rounded-xl bg-obsidian hover:bg-surface2 border border-line text-xs font-bold text-slate-200 transition tabular-nums">120s</button>
+            <button type="button" data-preset="180" class="timer-preset py-2 rounded-xl bg-obsidian hover:bg-surface2 border border-line text-xs font-bold text-slate-200 transition tabular-nums">180s</button>
+            <button type="button" data-preset="240" class="timer-preset py-2 rounded-xl bg-obsidian hover:bg-surface2 border border-line text-xs font-bold text-slate-200 transition tabular-nums">240s</button>
+          </div>
+        </div>
+
+        <!-- Session Notes -->
+        <div class="bg-surface border border-line rounded-2xl p-3.5 sm:p-4">
+          <label for="session-note-input" class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+            Notas de la sesión (sensaciones, codos, agarre, ajuste de lastre)
+          </label>
+          <textarea
+            id="session-note-input"
+            rows="2"
+            placeholder="Ej: Cinturón firme, false grip limpio, sin molestias en epitrócleo..."
+            class="w-full rounded-xl bg-obsidian border border-line px-3 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-400"
+          ></textarea>
+        </div>
+
+        <!-- Exercise Cards -->
+        <div id="exercises-list" class="space-y-3.5"></div>
+      </section>
+
+      <!-- VIEW 2: MÁXIMOS -->
+      <section id="view-max" class="hidden space-y-4">
+        <div class="bg-surface border border-line rounded-2xl p-4 sm:p-5 space-y-4">
+          <div>
+            <h2 class="text-lg font-bold text-white">Máximos y Parámetros Biomecánicos</h2>
+            <p class="text-xs sm:text-sm text-slate-400 mt-1">
+              Fórmula de lastre: <code class="text-sky-300 bg-obsidian px-1.5 py-0.5 rounded">target_load = max(BW, round_to_step((BW + 1RM_added) * pct)) - BW</code>. Si el total calculado es ≤ BW, se muestra <strong class="text-emerald-400">BW</strong>.
+            </p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="bg-obsidian border border-line rounded-xl p-3.5">
+              <label for="input-bw" class="block text-xs font-semibold text-slate-400 mb-1">Peso Corporal (BW, kg)</label>
+              <input id="input-bw" type="number" step="0.5" min="30" max="250" class="w-full bg-surface2 border border-line rounded-lg px-3 py-2.5 text-lg font-bold text-white tabular-nums focus:outline-none focus:border-sky-400" />
+            </div>
+            <div class="bg-obsidian border border-line rounded-xl p-3.5">
+              <label for="input-pullup" class="block text-xs font-semibold text-slate-400 mb-1">1RM Dominada Lastre (+kg)</label>
+              <input id="input-pullup" type="number" step="1.25" min="0" max="200" class="w-full bg-surface2 border border-line rounded-lg px-3 py-2.5 text-lg font-bold text-white tabular-nums focus:outline-none focus:border-sky-400" />
+            </div>
+            <div class="bg-obsidian border border-line rounded-xl p-3.5">
+              <label for="input-dip" class="block text-xs font-semibold text-slate-400 mb-1">1RM Fondo Lastre (+kg)</label>
+              <input id="input-dip" type="number" step="1.25" min="0" max="250" class="w-full bg-surface2 border border-line rounded-lg px-3 py-2.5 text-lg font-bold text-white tabular-nums focus:outline-none focus:border-sky-400" />
+            </div>
+            <div class="bg-obsidian border border-line rounded-xl p-3.5">
+              <label for="input-squat" class="block text-xs font-semibold text-slate-400 mb-1">1RM Sentadilla (kg)</label>
+              <input id="input-squat" type="number" step="2.5" min="20" max="500" class="w-full bg-surface2 border border-line rounded-lg px-3 py-2.5 text-lg font-bold text-white tabular-nums focus:outline-none focus:border-sky-400" />
+            </div>
+          </div>
+
+          <!-- Rounding Step -->
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div>
+              <div class="text-xs font-semibold text-slate-300">Paso de redondeo (discos / fraccionales)</div>
+              <div class="text-xs text-slate-400">Aplica a lastres calculados y cargas de barra</div>
+            </div>
+            <div class="inline-flex rounded-xl bg-obsidian p-1 border border-line">
+              <button id="step-125" type="button" class="px-4 py-2 rounded-lg text-sm font-bold transition tabular-nums">1.25 kg</button>
+              <button id="step-250" type="button" class="px-4 py-2 rounded-lg text-sm font-bold transition tabular-nums">2.5 kg</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Percentage Reference Table -->
+        <div class="bg-surface border border-line rounded-2xl p-4 sm:p-5 space-y-3">
+          <h3 class="text-sm font-bold uppercase tracking-wider text-slate-300">Tabla de referencia rápida (BW + Lastre)</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs sm:text-sm border-collapse tabular-nums">
+              <thead>
+                <tr class="border-b border-line text-slate-400">
+                  <th class="py-2.5 pr-3">% 1RM</th>
+                  <th class="py-2.5 px-3">Dominada (lastre / total)</th>
+                  <th class="py-2.5 px-3">Fondo Paralelas (lastre / total)</th>
+                  <th class="py-2.5 pl-3">Sentadilla (barra)</th>
+                </tr>
+              </thead>
+              <tbody id="max-ref-tbody" class="divide-y divide-line/60"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: VOLUMEN -->
+      <section id="view-volume" class="hidden space-y-4">
+        <div id="volume-kpis" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
+
+        <!-- Intensity Distribution -->
+        <div class="bg-surface border border-line rounded-2xl p-4 sm:p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold uppercase tracking-wider text-slate-300">Distribución de intensidad (NL por zona)</h3>
+            <span class="text-xs text-slate-400">Ciclo completo (Prep_1 + Comp)</span>
+          </div>
+          <div id="intensity-bars" class="space-y-3"></div>
+        </div>
+
+        <!-- Weekly Breakdown Table -->
+        <div class="bg-surface border border-line rounded-2xl p-4 sm:p-5 space-y-3">
+          <h3 class="text-sm font-bold uppercase tracking-wider text-slate-300">NL y Tonelaje por semana</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs sm:text-sm border-collapse tabular-nums">
+              <thead>
+                <tr class="border-b border-line text-slate-400">
+                  <th class="py-2.5 pr-3">Semana</th>
+                  <th class="py-2.5 px-3">NL Plan</th>
+                  <th class="py-2.5 px-3">Tonelaje Plan</th>
+                  <th class="py-2.5 px-3">Completado</th>
+                  <th class="py-2.5 pl-3">Tonelaje Real</th>
+                </tr>
+              </thead>
+              <tbody id="volume-table-body" class="divide-y divide-line/60"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: EXPORTAR / BACKUP -->
+      <section id="view-backup" class="hidden space-y-4">
+        <div class="bg-surface border border-line rounded-2xl p-4 sm:p-5 space-y-4">
+          <div>
+            <h2 class="text-lg font-bold text-white">Exportar, Respaldo y Reset</h2>
+            <p class="text-xs sm:text-sm text-slate-400 mt-1">
+              Tus datos se guardan automáticamente en <code class="text-sky-300">localStorage</code>. Exporta JSON para restaurar en otro dispositivo o CSV compatible con Excel.
+            </p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <button id="btn-export-json" type="button" class="px-4 py-3.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm transition active:scale-[0.98]">
+              Descargar JSON
+            </button>
+            <button id="btn-export-csv" type="button" class="px-4 py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition active:scale-[0.98]">
+              Exportar CSV (Excel)
+            </button>
+            <label class="px-4 py-3.5 rounded-xl bg-surface2 hover:bg-slate-700/70 border border-line text-slate-100 font-bold text-sm text-center cursor-pointer transition">
+              Importar JSON
+              <input id="input-import-json" type="file" accept=".json,application/json" class="hidden" />
+            </label>
+          </div>
+
+          <div class="pt-2 border-t border-line flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="text-sm font-semibold text-rose-300">Reiniciar progreso o programa</div>
+              <div class="text-xs text-slate-400">Borra marcas de series, RPE y notas; conserva o restaura máximos por defecto.</div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btn-clear-logs" type="button" class="px-3.5 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 font-semibold text-xs sm:text-sm transition">
+                Limpiar registros
+              </button>
+              <button id="btn-reset-all" type="button" class="px-3.5 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200 font-semibold text-xs sm:text-sm transition">
+                Reset total
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Inline Confirm Box (no confirm() / no alert()) -->
+        <div id="confirm-box" class="hidden bg-rose-950/50 border border-rose-500/50 rounded-2xl p-4 space-y-3">
+          <p id="confirm-message" class="text-sm font-semibold text-rose-100"></p>
+          <div class="flex items-center gap-2.5">
+            <button id="confirm-yes" type="button" class="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-xs sm:text-sm">
+              Confirmar
+            </button>
+            <button id="confirm-no" type="button" class="px-4 py-2 rounded-xl bg-surface2 hover:bg-slate-700 text-slate-200 font-semibold text-xs sm:text-sm">
+              Cancelar
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Navigation Bar (Mobile) -->
+    <nav class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-surface/95 backdrop-blur-md border-t border-line pb-[env(safe-area-inset-bottom,0px)]">
+      <div class="grid grid-cols-4 max-w-lg mx-auto">
+        <button data-nav="train" type="button" class="nav-btn-mobile py-2.5 flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/></svg>
+          <span>Entrenar</span>
+        </button>
+        <button data-nav="max" type="button" class="nav-btn-mobile py-2.5 flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M5 12h14"/><circle cx="12" cy="12" r="9"/></svg>
+          <span>Máximos</span>
+        </button>
+        <button data-nav="volume" type="button" class="nav-btn-mobile py-2.5 flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V9M10 19V5M16 19v-7M22 19v-4"/></svg>
+          <span>Volumen</span>
+        </button>
+        <button data-nav="backup" type="button" class="nav-btn-mobile py-2.5 flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Backup</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY = 'sheiko_streetlifting_tracker_v1';
+
+      // Default biomechanical & 1RM values requested by user
+      const DEFAULT_MAXES = {
+        bw: 90,
+        pullup1rm: 20, // +20 kg added
+        dip1rm: 25,    // +25 kg added
+        squat1rm: 110, // 110 kg bar
+        rounding: 1.25 // 1.25 or 2.5
+      };
+
+      // Exercise catalog (strictly NO bench press)
+      const EXERCISES = {
+        DIP_COMP: { id: 'DIP_COMP', name: 'Fondo en paralelas con lastre', type: 'dip', note: 'Bloqueo firme, control excéntrico' },
+        DIP_RINGS: { id: 'DIP_RINGS', name: 'Fondos en anillas (RTO / pausa abajo)', type: 'dip_rings', note: 'RTO moderado o pausa 1s abajo' },
+        PULL_1: { id: 'PULL_1', name: 'Dominada con lastre (1° bloque)', type: 'pull', note: 'Hasta barbilla sobre barra, sin kip' },
+        PULL_2: { id: 'PULL_2', name: 'Dominada con lastre (2° bloque)', type: 'pull', note: 'Volumen técnico / potencia controlada' },
+        PULL_TECH: { id: 'PULL_TECH', name: 'Dominadas técnicas', type: 'bodyweight', note: 'Rango completo, escápulas activas' },
+        ROW_RINGS: { id: 'ROW_RINGS', name: 'Remo en anillas', type: 'bodyweight', note: 'Pausa 1–2s en retracción escapular' },
+        SQUAT: { id: 'SQUAT', name: 'Sentadilla', type: 'squat', note: 'Profundidad paralela o bajo paralela' },
+        GM_RDL: { id: 'GM_RDL', name: 'Good morning / RDL', type: 'accessory', note: 'Bisagra limpia, isquios y glúteo' },
+        BICEP: { id: 'BICEP', name: 'Curl de bíceps', type: 'accessory', note: 'Control de codo, sin balanceo' },
+        TRICEP: { id: 'TRICEP', name: 'Extensión de tríceps en anilla o banda', type: 'accessory', note: 'Bloqueo controlado, salud articular' },
+        DELTS: { id: 'DELTS', name: 'Reverse flyes / Elevaciones laterales', type: 'accessory', note: 'Deltoides posterior y lateral' },
+        SISSY: { id: 'SISSY', name: 'Sissy squats', type: 'accessory', note: 'Excéntrica 3s, tendón rotuliano' },
+        ABS: { id: 'ABS', name: 'Abs', type: 'accessory', note: 'Elevaciones de piernas o ab wheel' }
+      };
+
+      // Helper to build compact set arrays: [pctOrFixed, reps]
+      // For fixed bodyweight/accessory sets, pctOrFixed is negative (-1 = BW, -2 = Acc)
+      const s = (pct, reps) => ({ pct, reps });
+
+      function buildProgram() {
+        const prep1 = [
+          // Semana 1
+          [
+            {
+              day: 1, title: 'Día 1 · Sentadilla + Fondo Lastre',
+              blocks: [
+                { ex: 'SQUAT', sets: [s(50,5), s(60,4), s(70,3), s(70,3), s(75,3), s(75,3)] },
+                { ex: 'DIP_COMP', sets: [s(50,5), s(60,4), s(70,3), s(75,3), s(75,3), s(75,3)] },
+                { ex: 'DELTS', sets: [s(-2,10), s(-2,10), s(-2,10), s(-2,10)] },
+                { ex: 'SQUAT', sets: [s(60,4), s(65,4), s(65,4), s(65,4)] },
+                { ex: 'ABS', sets: [s(-2,12), s(-2,12), s(-2,12)] }
+              ]
+            },
+            {
+              day: 2, title: 'Día 2 · Dominada Lastre (2 Bloques) + Anillas',
+              blocks: [
+                { ex: 'PULL_1', sets: [s(50,4), s(60,3), s(70,3), s(75,2), s(75,2)] },
+                { ex: 'DIP_RINGS', sets: [s(-1,6), s(-1,6), s(-1,6), s(-1,6)] },
+                { ex: 'PULL_2', sets: [s(60,3), s(65,3), s(70,3), s(70,3)] },
+                { ex: 'ROW_RINGS', sets: [s(-1,8), s(-1,8), s(-1,8), s(-1,8)] },
+                { ex: 'GM_RDL', sets: [s(-2,8), s(-2,8), s(-2,8)] }
+              ]
+            },
+            {
+              day: 3, title: 'Día 3 · Fondo Lastre + Sentadilla + Brazos',
+              blocks: [
+                { ex: 'DIP_COMP', sets: [s(50,5), s(60,4), s(70,3), s(80,2), s(80,2), s(75,3), s(70,4)] },
+                { ex: 'SQUAT', sets: [s(55,5), s(65,4), s(70,3), s(70,3)] },
+                { ex: 'BICEP', sets: [s(-2,10), s(-2,10), s(-2,10)] },
+                { ex: 'TRICEP', sets: [s(-2,12), s(-2,12), s(-2,12)] },
+                { ex: 'SISSY', sets: [s(-2,10), s(-2,10), s(-2,10)] }
+              ]
+            }
+          ],
+          // Semana 2
+          [
+            {
+              day: 1, title: 'Día 1 · Sentadilla + Fondo Lastre (Acumulación)',
+              blocks: [
+                { ex: 'SQUAT', sets: [s(55,5), s(65,4), s(75,3), s(80,2), s(75,3), s(70,4)] },
+                { ex: 'DIP_COMP', sets: [s(55,5), s(65,4), s(75,3), s(80,2), s(75,3), s(70,4)] },
+                { ex: 'PULL_TECH', sets: [s(-1,6), s(-1,6), s(-1,6), s(-1,6)] },
+                { ex: 'DELTS', sets: [s(-2,12), s(-2,12), s(-2,12), s(-2,12)] }
+              ]
+            },
+            {
+              day: 2, title: 'Día 2 · Dominada Lastre + Remo Anillas',
+              blocks: [
+                { ex: 'PULL_1', sets: [s(55,4), s(65,3), s(75,3), s(80,2), s(75,3)] },
+                { ex: 'DIP_RINGS', sets: [s(-1,7), s(-1,7), s(-1,7), s(-1,7)] },
+                { ex: 'PULL_2', sets: [s(65,3), s(70,3), s(75,2), s(70,3)] },
+                { ex: 'ROW_RINGS', sets: [s(-1,10), s(-1,10), s(-1,10)] },
+                { ex: 'GM_RDL', sets: [s(-2,8), s(-2,8), s(-2,8), s(-2,8)] }
+              ]
+            },
+            {
+              day: 3, title: 'Día 3 · Fondo Lastre + Sentadilla + Sissy',
+              blocks: [
+                { ex: 'DIP_COMP', sets: [s(55,5), s(65,4), s(75,3), s(80,3), s(75,3), s(65,5)] },
+                { ex: 'SQUAT', sets: [s(60,4), s(70,3), s(75,3), s(75,3)] },
+                { ex: 'BICEP', sets: [s(-2,10), s(-2,10), s(-2,10), s(-2,10)] },
+                { ex: 'TRICEP', sets: [s(-2,12), s(-2,12), s(-2,12), s(-2,12)] },
+                { ex: 'SISSY', sets: [s(-2,10), s(-2,10), s(-2,10)] },
+                { ex: 'ABS', sets: [s(-2,12), s(-2,12), s(-2,12)] }
+              ]
+            }
+          ],
+          // Semana 3
+          [
+            {
+              day: 1, title: 'Día 1 · Sentadilla + Fondo Lastre (Carga)',
+              blocks: [
+                { ex: 'SQUAT', sets: [s(55,5), s(65,4), s(75,3), s(85,2), s(80,3), s(75,3)] },
+                { ex: 'DIP_COMP', sets: [s(55,5), s(65,4), s(75,3), s(85,2), s(80,2), s(75,3)] },
+                { ex: 'DELTS', sets: [s(-2,12), s(-2,12), s(-2,12), s(-2,12)] },
+                { ex: 'GM_RDL', sets: [s(-2,8), s(-2,8), s(-2,8)] }
+              ]
+            },
+            {
+              day: 2, title: 'Día 2 · Dominada Lastre (Pesada)',
+              blocks: [
+                { ex: 'PULL_1', sets: [s(55,4), s(65,3), s(75,3), s(85,2), s(80,2), s(75,3)] },
+                { ex: 'DIP_RINGS', sets: [s(-1,6), s(-1,6), s(-1,6)] },
+                { ex: 'PULL_2', sets: [s(65,3), s(75,2), s(75,2), s(70,3)] },
+                { ex: 'ROW_RINGS', sets: [s(-1,8), s(-1,8), s(-1,8), s(-1,8)] },
+                { ex: 'ABS', sets: [s(-2,15), s(-2,15), s(-2,15)] }
+              ]
+            },
+            {
+              day: 3, title: 'Día 3 · Fondo Lastre + Sentadilla + Brazos',
+              blocks: [
+                { ex: 'DIP_COMP', sets: [s(60,4), s(70,3), s(80,2), s(85,2), s(80,2), s(70,4)] },
+                { ex: 'SQUAT', sets: [s(60,4), s(70,3), s(75,3), s(70,3)] },
+                { ex: 'PULL_TECH', sets: [s(-1,6), s(-1,6), s(-1,6)] },
+                { ex: 'BICEP', sets: [s(-2,10), s(-2,10), s(-2,10)] },
+                { ex: 'TRICEP', sets: [s(-2,12), s(-2,12), s(-2,12)] },
+                { ex: 'SISSY', sets: [s(-2,10), s(-2,10), s(-2,10)] }
+              ]
+            }
+          ],
+          // Semana 4 (Descarga / Consolidación)
+          [
+            {
+              day: 1, title: 'Día 1 · Sentadilla + Fondo Lastre (Control)',
+              blocks: [
+                { ex: 'SQUAT', sets: [s(55,4), s(65,3), s(75,2), s(75,2), s(70,3)] },
+                { ex: 'DIP_COMP', sets: [s(55,4), s(65,3), s(75,2), s(70,3)] },
+                { ex: 'DELTS', sets: [s(-2,12), s(-2,12), s(-2,12)] },
+                { ex: 'ABS', sets: [s(-2,12), s(-2,12)] }
+              ]
+            },
+            {
+              day: 2, title: 'Día 2 · Dominada Lastre (Velocidad)',
+              blocks: [
+                { ex: 'PULL_1', sets: [s(55,3), s(65,3), s(75,2), s(70,2)] },
+                { ex: 'DIP_RINGS', sets: [s(-1,6), s(-1,6), s(-1,6)] },
+                { ex: 'ROW_RINGS', sets: [s(-1,8), s(-1,8), s(-1,8)] },
+                { ex: 'GM_RDL', sets: [s(-2,8), s(-2,8)] }
+              ]
+            },
+            {
+              day: 3, title: 'Día 3 · Fondo Lastre + Sentadilla + Brazos',
+              blocks: [
+                { ex: 'DIP_COMP', sets: [s(55,4), s(65,3), s(75,2), s(70,3)] },
+                { ex: 'SQUAT', sets: [s(55,4), s(65,3), s(70,3)] },
+                { ex: 'BICEP', sets: [s(-2,10), s(-2,10)] },
+                { ex: 'TRICEP', sets: [s(-2,12), s(-2,12)] },
+                { ex: 'SISSY', sets: [s(-2,10), s(-2,10)] }
+              ]
+            }
+          ]
+        ];
+
+        const comp = [
+          // Semana 1 (Skills Test / Peak)
+          [
+            {
+              day: 1, title: 'Día 1 · Sentadilla + Fondo Lastre (Pico)',
+              blocks: [
+                { ex: 'SQUAT', sets: [s(60,4), s(70,3), s(80,2), s(90,2), s(85,2)] },
+                { ex: 'DIP_COMP', sets: [s(60,4), s(70,3), s(80,2), s(90,2), s(85,2)] },
+                { ex: 'DELTS', sets: [s(-2,12), s(-2,12), s(-2,12)] }
+              ]
+            },
+            {
+              day: 2, title: 'Día 2 · Skills Test Dominada + Anillas',
+              blocks: [
+                { ex: 'PULL_1', sets: [s(60,3), s(75,2), s(85,1), s(95,1), s(100,1)] },
+                { ex: 'DIP_RINGS', sets: [s(-1,6), s(-1,6)] },
+                { ex: 'ROW_RINGS', sets: [s(-1,8), s(-1,8), s(-1,8)] },
+                { ex: 'GM_RDL', sets: [s(-2,6), s(-2,6), s(-2,6)] }
+              ]
+            },
+            {
+              day: 3, title: 'Día 3 · Fondo Lastre + Sentadilla',
+              blocks: [
+                { ex: 'DIP_COMP', sets: [s(60,3), s(75,2), s(85,1), s(90,1), s(80,2)] },
+                { ex: 'SQUAT', sets: [s(60,3), s(75,2), s(80,2)] },
+                { ex: 'BICEP', sets: [s(-2,10), s(-2,10)] },
+                { ex: 'TRICEP', sets: [s(-2,12), s(-2,12)] },
+                { ex: 'ABS', sets: [s(-2,12), s(-2,12)] }
+              ]
+            }
+          ],
+          // Semana 2 (Taper / Competencia)
+          [
+            {
+              day: 1, title: 'Día 1 · Taper Sentadilla + Fondo',
+              blocks: [
+                { ex: 'SQUAT', sets: [s(55,3), s(65,2), s(75,2), s(75,2)] },
+                { ex: 'DIP_COMP', sets: [s(55,3), s(65,2), s(75,2), s(75,2)] },
+                { ex: 'DELTS', sets: [s(-2,12), s(-2,12)] }
+              ]
+            },
+            {
+              day: 2, title: 'Día 2 · Taper Dominada',
+              blocks: [
+                { ex: 'PULL_1', sets: [s(55,3), s(65,2), s(75,1), s(75,1)] },
+                { ex: 'ROW_RINGS', sets: [s(-1,8), s(-1,8)] },
+                { ex: 'SISSY', sets: [s(-2,8), s(-2,8)] }
+              ]
+            },
+            {
+              day: 3, title: 'Día 3 · Activación Final',
+              blocks: [
+                { ex: 'DIP_COMP', sets: [s(50,3), s(65,2), s(70,2)] },
+                { ex: 'SQUAT', sets: [s(50,3), s(65,2), s(70,2)] },
+                { ex: 'PULL_TECH', sets: [s(-1,5), s(-1,5)] },
+                { ex: 'ABS', sets: [s(-2,10), s(-2,10)] }
+              ]
+            }
+          ]
+        ];
+
+        return { prep1, comp };
+      }
+
+      const PROGRAM = buildProgram();
+
+      function roundToStep(val, step) {
+        return Math.round(val / step) * step;
+      }
+
+      /**
+       * Biomechanical formula for weighted streetlifting:
+       * target_load = max(BW, round_to_step((BW + 1RM_added) * pct)) - BW
+       */
+      function calcWeightedLoad(bw, added1rm, pct, step) {
+        const totalTarget = Math.max(bw, roundToStep((bw + added1rm) * (pct / 100), step));
+        const addedLoad = Math.max(0, roundToStep(totalTarget - bw, step));
+        return {
+          addedLoad,
+          totalLoad: roundToStep(bw + addedLoad, step),
+          isBwOnly: addedLoad <= 0.001
+        };
+      }
+
+      function calcBarLoad(rm1, pct, step) {
+        return roundToStep(rm1 * (pct / 100), step);
+      }
+
+      function getSetPlan(exId, setObj, maxes) {
+        const ex = EXERCISES[exId];
+        if (setObj.pct < 0) {
+          if (setObj.pct === -1) {
+            return {
+              label: 'BW',
+              shortText: `BW (${maxes.bw} kg)`,
+              loadKg: maxes.bw,
+              isBwOnly: true
+            };
+          }
+          return {
+            label: 'ACC',
+            shortText: 'Acc / Libre',
+            loadKg: 0,
+            isBwOnly: false
+          };
+        }
+
+        if (ex.type === 'pull') {
+          const res = calcWeightedLoad(maxes.bw, maxes.pullup1rm, setObj.pct, maxes.rounding);
+          return {
+            label: `${setObj.pct}%`,
+            shortText: res.isBwOnly ? 'BW' : `+${res.addedLoad} kg`,
+            subText: `Total ${res.totalLoad} kg`,
+            loadKg: res.totalLoad,
+            addedLoad: res.addedLoad,
+            isBwOnly: res.isBwOnly
+          };
+        }
+
+        if (ex.type === 'dip') {
+          const res = calcWeightedLoad(maxes.bw, maxes.dip1rm, setObj.pct, maxes.rounding);
+          return {
+            label: `${setObj.pct}%`,
+            shortText: res.isBwOnly ? 'BW' : `+${res.addedLoad} kg`,
+            subText: `Total ${res.totalLoad} kg`,
+            loadKg: res.totalLoad,
+            addedLoad: res.addedLoad,
+            isBwOnly: res.isBwOnly
+          };
+        }
+
+        const barKg = calcBarLoad(maxes.squat1rm, setObj.pct, maxes.rounding);
+        return {
+          label: `${setObj.pct}%`,
+          shortText: `${barKg} kg`,
+          subText: 'Barra',
+          loadKg: barKg,
+          isBwOnly: false
+        };
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) {
+            return {
+              nav: 'train',
+              phase: 'prep1',
+              weekIndex: 0,
+              dayIndex: 0,
+              maxes: { ...DEFAULT_MAXES },
+              logs: {}, // key: `${phase}_w${w}_d${d}_b${b}_s${s}` -> { done, weight, rpe }
+              notes: {} // key: `${phase}_w${w}_d${d}` -> string
+            };
+          }
+          const parsed = JSON.parse(raw);
+          return {
+            nav: parsed.nav || 'train',
+            phase: parsed.phase === 'comp' ? 'comp' : 'prep1',
+            weekIndex: Number.isInteger(parsed.weekIndex) ? parsed.weekIndex : 0,
+            dayIndex: Number.isInteger(parsed.dayIndex) ? parsed.dayIndex : 0,
+            maxes: { ...DEFAULT_MAXES, ...(parsed.maxes || {}) },
+            logs: parsed.logs || {},
+            notes: parsed.notes || {}
+          };
+        } catch (err) {
+          showToast('No se pudo leer localStorage; usando valores por defecto.', 'warn');
+          return {
+            nav: 'train',
+            phase: 'prep1',
+            weekIndex: 0,
+            dayIndex: 0,
+            maxes: { ...DEFAULT_MAXES },
+            logs: {},
+            notes: {}
+          };
+        }
+      }
+
+      let state = loadState();
+      let pendingConfirmAction = null;
+
+      // Rest Timer state
+      let timerDuration = 120;
+      let timerRemaining = 120;
+      let timerRunning = false;
+      let timerInterval = null;
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (err) {
+          showToast('Error al guardar en localStorage.', 'warn');
+        }
+      }
+
+      function showToast(msg, type = 'info') {
+        const container = document.getElementById('toast-container');
+        const el = document.createElement('div');
+        const colors = {
+          info: 'bg-surface2 border-sky-400/50 text-sky-100',
+          success: 'bg-emerald-950/95 border-emerald-400/60 text-emerald-100',
+          warn: 'bg-amber-950/95 border-amber-400/60 text-amber-100'
+        };
+        el.className = `px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold shadow-xl ${colors[type] || colors.info}`;
+        el.textContent = msg;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 250ms ease';
+          setTimeout(() => el.remove(), 260);
+        }, 2200);
+      }
+
+      function formatTime(sec) {
+        const s = Math.max(0, Math.floor(sec));
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+      }
+
+      function playBeep() {
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          const ctx = new AudioCtx();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = 880;
+          gain.gain.setValueAtTime(0.12, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.45);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.46);
+        } catch (_) {}
+      }
+
+      function updateTimerUI() {
+        const txt = formatTime(timerRemaining);
+        document.getElementById('timer-display').textContent = txt;
+        document.getElementById('header-timer-text').textContent = txt;
+        const dot = document.getElementById('timer-dot');
+        const status = document.getElementById('timer-status');
+        const toggleBtn = document.getElementById('timer-toggle');
+
+        if (timerRunning) {
+          dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+          status.textContent = 'Corriendo...';
+          status.className = 'text-xs text-emerald-400 font-semibold';
+          toggleBtn.textContent = 'Pausar';
+        } else if (timerRemaining === 0) {
+          dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+          status.textContent = '¡Tiempo cumplido!';
+          status.className = 'text-xs text-amber-300 font-semibold';
+          toggleBtn.textContent = 'Iniciar';
+        } else {
+          dot.className = 'w-2 h-2 rounded-full bg-slate-500';
+          status.textContent = `Preset ${timerDuration}s`;
+          status.className = 'text-xs text-slate-400';
+          toggleBtn.textContent = 'Iniciar';
+        }
+
+        document.querySelectorAll('.timer-preset').forEach((btn) => {
+          const p = Number(btn.dataset.preset);
+          const active = p === timerDuration;
+          btn.className = active
+            ? 'timer-preset py-2 rounded-xl bg-sky-500/20 border border-sky-400 text-xs font-bold text-sky-200 transition tabular-nums'
+            : 'timer-preset py-2 rounded-xl bg-obsidian hover:bg-surface2 border border-line text-xs font-bold text-slate-200 transition tabular-nums';
+        });
+      }
+
+      function startTimer(seconds) {
+        if (typeof seconds === 'number') {
+          timerDuration = seconds;
+          timerRemaining = seconds;
+        }
+        clearInterval(timerInterval);
+        timerRunning = true;
+        updateTimerUI();
+        timerInterval = setInterval(() => {
+          if (timerRemaining > 0) {
+            timerRemaining -= 1;
+            updateTimerUI();
+          } else {
+            clearInterval(timerInterval);
+            timerRunning = false;
+            updateTimerUI();
+            playBeep();
+            showToast('Descanso terminado — siguiente serie.', 'success');
+          }
+        }, 1000);
+      }
+
+      function toggleTimer() {
+        if (timerRunning) {
+          clearInterval(timerInterval);
+          timerRunning = false;
+          updateTimerUI();
+        } else {
+          if (timerRemaining <= 0) timerRemaining = timerDuration;
+          startTimer();
+        }
+      }
+
+      function resetTimer() {
+        clearInterval(timerInterval);
+        timerRunning = false;
+        timerRemaining = timerDuration;
+        updateTimerUI();
+      }
+
+      function setNav(nav) {
+        state.nav = nav;
+        saveState();
+        ['train', 'max', 'volume', 'backup'].forEach((id) => {
+          document.getElementById(`view-${id}`).classList.toggle('hidden', id !== nav);
+        });
+        document.querySelectorAll('.nav-btn-mobile').forEach((btn) => {
+          const active = btn.dataset.nav === nav;
+          btn.className = active
+            ? 'nav-btn-mobile py-2.5 flex flex-col items-center justify-center gap-1 text-[11px] font-bold text-sky-400 border-t-2 border-sky-400 -mt-[1px]'
+            : 'nav-btn-mobile py-2.5 flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-slate-400 hover:text-slate-200';
+        });
+        document.querySelectorAll('.nav-btn-desktop').forEach((btn) => {
+          const active = btn.dataset.nav === nav;
+          btn.className = active
+            ? 'nav-btn-desktop px-4 py-2 rounded-xl text-sm font-bold bg-sky-500/15 text-sky-300 border border-sky-400/40'
+            : 'nav-btn-desktop px-4 py-2 rounded-xl text-sm font-semibold text-slate-400 hover:text-white hover:bg-surface2';
+        });
+        if (nav === 'max') renderMaxView();
+        if (nav === 'volume') renderVolumeView();
+      }
+
+      function getWeeksForPhase(phase) {
+        return phase === 'comp' ? PROGRAM.comp : PROGRAM.prep1;
+      }
+
+      function renderTrainView() {
+        const weeks = getWeeksForPhase(state.phase);
+        if (state.weekIndex >= weeks.length) state.weekIndex = 0;
+        const days = weeks[state.weekIndex];
+        if (state.dayIndex >= days.length) state.dayIndex = 0;
+        const session = days[state.dayIndex];
+
+        // Phase buttons
+        const prepBtn = document.getElementById('phase-prep');
+        const compBtn = document.getElementById('phase-comp');
+        prepBtn.className = state.phase === 'prep1'
+          ? 'px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold bg-sky-500 text-slate-950 transition'
+          : 'px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold text-slate-400 hover:text-white transition';
+        compBtn.className = state.phase === 'comp'
+          ? 'px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold bg-sky-500 text-slate-950 transition'
+          : 'px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold text-slate-400 hover:text-white transition';
+
+        // Week pills
+        const weekPills = document.getElementById('week-pills');
+        weekPills.className = `grid gap-2 ${weeks.length === 4 ? 'grid-cols-4' : 'grid-cols-2'}`;
+        weekPills.innerHTML = weeks.map((_, idx) => {
+          const active = idx === state.weekIndex;
+          return `<button type="button" data-week="${idx}" class="py-2.5 rounded-xl text-xs sm:text-sm font-bold border transition ${
+            active
+              ? 'bg-sky-500/20 border-sky-400 text-sky-200'
+              : 'bg-obsidian border-line text-slate-400 hover:text-white'
+          }">Sem ${idx + 1}</button>`;
+        }).join('');
+
+        // Day pills
+        const dayPills = document.getElementById('day-pills');
+        dayPills.innerHTML = days.map((d, idx) => {
+          const active = idx === state.dayIndex;
+          return `<button type="button" data-day="${idx}" class="py-2.5 rounded-xl text-xs sm:text-sm font-bold border transition ${
+            active
+              ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+              : 'bg-obsidian border-line text-slate-400 hover:text-white'
+          }">Día ${d.day}</button>`;
+        }).join('');
+
+        // Session KPIs & Progress
+        let totalSets = 0;
+        let doneSets = 0;
+        let planNL = 0;
+        let planTonnage = 0;
+        let actualTonnage = 0;
+
+        session.blocks.forEach((blk, bIdx) => {
+          blk.sets.forEach((setObj, sIdx) => {
+            totalSets += 1;
+            planNL += setObj.reps;
+            const plan = getSetPlan(blk.ex, setObj, state.maxes);
+            if (plan.loadKg > 0) planTonnage += plan.loadKg * setObj.reps;
+
+            const key = `${state.phase}_w${state.weekIndex}_d${state.dayIndex}_b${bIdx}_s${sIdx}`;
+            const log = state.logs[key];
+            if (log && log.done) {
+              doneSets += 1;
+              const usedWeight = (log.weight !== '' && log.weight !== undefined && !Number.isNaN(Number(log.weight)))
+                ? Number(log.weight)
+                : plan.loadKg;
+              if (usedWeight > 0) actualTonnage += usedWeight * setObj.reps;
+            }
+          });
+        });
+
+        document.getElementById('session-progress-badge').textContent = `${doneSets} / ${totalSets} series`;
+        document.getElementById('session-kpis').innerHTML = `
+          <div class="bg-surface border border-line rounded-2xl p-3">
+            <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">NL Sesión</div>
+            <div class="text-xl font-extrabold text-white tabular-nums mt-0.5">${planNL}</div>
+          </div>
+          <div class="bg-surface border border-line rounded-2xl p-3">
+            <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Ton. Plan</div>
+            <div class="text-xl font-extrabold text-sky-300 tabular-nums mt-0.5">${Math.round(planTonnage).toLocaleString('es-CL')} kg</div>
+          </div>
+          <div class="bg-surface border border-line rounded-2xl p-3">
+            <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Ton. Real</div>
+            <div class="text-xl font-extrabold text-emerald-400 tabular-nums mt-0.5">${Math.round(actualTonnage).toLocaleString('es-CL')} kg</div>
+          </div>
+        `;
+
+        // Session note
+        const noteKey = `${state.phase}_w${state.weekIndex}_d${state.dayIndex}`;
+        const noteInput = document.getElementById('session-note-input');
+        noteInput.value = state.notes[noteKey] || '';
+
+        // Exercises list
+        const listEl = document.getElementById('exercises-list');
+        listEl.innerHTML = session.blocks.map((blk, bIdx) => {
+          const ex = EXERCISES[blk.ex];
+          const blockNL = blk.sets.reduce((acc, x) => acc + x.reps, 0);
+          const rowsHtml = blk.sets.map((setObj, sIdx) => {
+            const plan = getSetPlan(blk.ex, setObj, state.maxes);
+            const key = `${state.phase}_w${state.weekIndex}_d${state.dayIndex}_b${bIdx}_s${sIdx}`;
+            const log = state.logs[key] || { done: false, weight: '', rpe: '' };
+            const placeholderLoad = plan.loadKg > 0 ? String(plan.loadKg) : '0';
+
+            return `
+              <div class="grid grid-cols-12 items-center gap-2 py-2.5 px-3 rounded-xl border transition ${
+                log.done
+                  ? 'bg-emerald-950/35 border-emerald-500/40'
+                  : 'bg-obsidian/80 border-line'
+              }">
+                <button
+                  type="button"
+                  data-toggle-set="${key}"
+                  class="col-span-2 sm:col-span-1 h-11 rounded-xl flex items-center justify-center border font-extrabold text-sm transition active:scale-95 ${
+                    log.done
+                      ? 'bg-emerald-500 border-emerald-400 text-slate-950'
+                      : 'bg-surface2 border-line text-slate-400 hover:border-sky-400'
+                  }"
+                  aria-label="Completar serie ${sIdx + 1}"
+                >
+                  ${log.done ? '✓' : (sIdx + 1)}
+                </button>
+
+                <div class="col-span-5 sm:col-span-5 min-w-0">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="text-xs font-bold px-2 py-0.5 rounded-md ${
+                      plan.isBwOnly
+                        ? 'bg-emerald-500/15 text-emerald-300'
+                        : 'bg-sky-500/15 text-sky-300'
+                    } tabular-nums">${plan.label}</span>
+                    <span class="text-sm font-bold text-white tabular-nums">${plan.shortText}</span>
+                    <span class="text-xs text-slate-400 tabular-nums">× ${setObj.reps}</span>
+                  </div>
+                  ${plan.subText ? `<div class="text-[11px] text-slate-400 truncate mt-0.5">${plan.subText}</div>` : ''}
+                </div>
+
+                <div class="col-span-3 sm:col-span-3">
+                  <input
+                    type="number"
+                    step="0.5"
+                    inputmode="decimal"
+                    data-log-weight="${key}"
+                    value="${log.weight ?? ''}"
+                    placeholder="${placeholderLoad}"
+                    aria-label="Peso real kg"
+                    class="w-full h-11 rounded-xl bg-surface2 border border-line px-2.5 text-sm font-semibold text-white text-center tabular-nums focus:outline-none focus:border-sky-400"
+                  />
+                </div>
+
+                <div class="col-span-2 sm:col-span-3">
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="5"
+                    max="10"
+                    inputmode="decimal"
+                    data-log-rpe="${key}"
+                    value="${log.rpe ?? ''}"
+                    placeholder="RPE"
+                    aria-label="RPE"
+                    class="w-full h-11 rounded-xl bg-surface2 border border-line px-2 text-sm font-semibold text-amber-200 text-center tabular-nums focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+              </div>
+            `;
+          }).join('');
+
+          return `
+            <article class="bg-surface border border-line rounded-2xl p-3.5 sm:p-4 space-y-2.5">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <h3 class="text-sm sm:text-base font-bold text-white">${ex.name}</h3>
+                  <p class="text-xs text-slate-400">${ex.note}</p>
+                </div>
+                <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-surface2 border border-line text-slate-300 tabular-nums shrink-0">
+                  ${blk.sets.length}s · ${blockNL} reps
+                </span>
+              </div>
+              <div class="grid grid-cols-12 gap-2 px-3 text-[10px] uppercase tracking-wider text-slate-500 font-semibold">
+                <div class="col-span-2 sm:col-span-1 text-center">Set</div>
+                <div class="col-span-5 sm:col-span-5">Objetivo</div>
+                <div class="col-span-3 sm:col-span-3 text-center">Kg real</div>
+                <div class="col-span-2 sm:col-span-3 text-center">RPE</div>
+              </div>
+              <div class="space-y-2">${rowsHtml}</div>
+            </article>
+          `;
+        }).join('');
+      }
+
+      function renderMaxView() {
+        document.getElementById('input-bw').value = state.maxes.bw;
+        document.getElementById('input-pullup').value = state.maxes.pullup1rm;
+        document.getElementById('input-dip').value = state.maxes.dip1rm;
+        document.getElementById('input-squat').value = state.maxes.squat1rm;
+
+        const step125 = document.getElementById('step-125');
+        const step250 = document.getElementById('step-250');
+        step125.className = state.maxes.rounding === 1.25
+          ? 'px-4 py-2 rounded-lg text-sm font-bold bg-sky-500 text-slate-950 transition tabular-nums'
+          : 'px-4 py-2 rounded-lg text-sm font-bold text-slate-400 hover:text-white transition tabular-nums';
+        step250.className = state.maxes.rounding === 2.5
+          ? 'px-4 py-2 rounded-lg text-sm font-bold bg-sky-500 text-slate-950 transition tabular-nums'
+          : 'px-4 py-2 rounded-lg text-sm font-bold text-slate-400 hover:text-white transition tabular-nums';
+
+        const pcts = [55, 65, 70, 75, 80, 85, 90, 100];
+        document.getElementById('max-ref-tbody').innerHTML = pcts.map((pct) => {
+          const pull = calcWeightedLoad(state.maxes.bw, state.maxes.pullup1rm, pct, state.maxes.rounding);
+          const dip = calcWeightedLoad(state.maxes.bw, state.maxes.dip1rm, pct, state.maxes.rounding);
+          const sq = calcBarLoad(state.maxes.squat1rm, pct, state.maxes.rounding);
+          return `
+            <tr>
+              <td class="py-2.5 pr-3 font-bold text-sky-300">${pct}%</td>
+              <td class="py-2.5 px-3">${pull.isBwOnly ? '<span class="text-emerald-400 font-semibold">BW</span>' : `+${pull.addedLoad} kg`} <span class="text-slate-500">(${pull.totalLoad})</span></td>
+              <td class="py-2.5 px-3">${dip.isBwOnly ? '<span class="text-emerald-400 font-semibold">BW</span>' : `+${dip.addedLoad} kg`} <span class="text-slate-500">(${dip.totalLoad})</span></td>
+              <td class="py-2.5 pl-3 font-semibold text-white">${sq} kg</td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      function renderVolumeView() {
+        const phases = [
+          { key: 'prep1', label: 'Prep_1', weeks: PROGRAM.prep1 },
+          { key: 'comp', label: 'Comp', weeks: PROGRAM.comp }
+        ];
+
+        let totalNL = 0;
+        let totalTonPlan = 0;
+        let totalSetsDone = 0;
+        let totalSetsPlan = 0;
+        let totalTonActual = 0;
+
+        const zones = {
+          'BW / Acc': 0,
+          '50–69%': 0,
+          '70–79%': 0,
+          '80–89%': 0,
+          '90%+': 0
+        };
+
+        const weekRows = [];
+
+        phases.forEach((ph) => {
+          ph.weeks.forEach((days, wIdx) => {
+            let wNL = 0;
+            let wTonPlan = 0;
+            let wDone = 0;
+            let wTotal = 0;
+            let wTonActual = 0;
+
+            days.forEach((session, dIdx) => {
+              session.blocks.forEach((blk, bIdx) => {
+                blk.sets.forEach((setObj, sIdx) => {
+                  const plan = getSetPlan(blk.ex, setObj, state.maxes);
+                  wNL += setObj.reps;
+                  wTotal += 1;
+                  if (plan.loadKg > 0) wTonPlan += plan.loadKg * setObj.reps;
+
+                  if (setObj.pct < 0) zones['BW / Acc'] += setObj.reps;
+                  else if (setObj.pct < 70) zones['50–69%'] += setObj.reps;
+                  else if (setObj.pct < 80) zones['70–79%'] += setObj.reps;
+                  else if (setObj.pct < 90) zones['80–89%'] += setObj.reps;
+                  else zones['90%+'] += setObj.reps;
+
+                  const key = `${ph.key}_w${wIdx}_d${dIdx}_b${bIdx}_s${sIdx}`;
+                  const log = state.logs[key];
+                  if (log && log.done) {
+                    wDone += 1;
+                    const usedW = (log.weight !== '' && log.weight !== undefined && !Number.isNaN(Number(log.weight)))
+                      ? Number(log.weight)
+                      : plan.loadKg;
+                    if (usedW > 0) wTonActual += usedW * setObj.reps;
+                  }
+                });
+              });
+            });
+
+            totalNL += wNL;
+            totalTonPlan += wTonPlan;
+            totalSetsDone += wDone;
+            totalSetsPlan += wTotal;
+            totalTonActual += wTonActual;
+
+            weekRows.push({
+              name: `${ph.label} · Sem ${wIdx + 1}`,
+              nl: wNL,
+              tonPlan: wTonPlan,
+              donePct: wTotal ? Math.round((wDone / wTotal) * 100) : 0,
+              tonActual: wTonActual
+            });
+          });
+        });
+
+        document.getElementById('volume-kpis').innerHTML = `
+          <div class="bg-surface border border-line rounded-2xl p-3.5">
+            <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">NL Ciclo</div>
+            <div class="text-2xl font-extrabold text-white tabular-nums mt-1">${totalNL.toLocaleString('es-CL')}</div>
+          </div>
+          <div class="bg-surface border border-line rounded-2xl p-3.5">
+            <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Tonelaje Plan</div>
+            <div class="text-2xl font-extrabold text-sky-300 tabular-nums mt-1">${Math.round(totalTonPlan).toLocaleString('es-CL')} kg</div>
+          </div>
+          <div class="bg-surface border border-line rounded-2xl p-3.5">
+            <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Adherencia</div>
+            <div class="text-2xl font-extrabold text-emerald-400 tabular-nums mt-1">${totalSetsPlan ? Math.round((totalSetsDone / totalSetsPlan) * 100) : 0}%</div>
+          </div>
+          <div class="bg-surface border border-line rounded-2xl p-3.5">
+            <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Tonelaje Real</div>
+            <div class="text-2xl font-extrabold text-amber-300 tabular-nums mt-1">${Math.round(totalTonActual).toLocaleString('es-CL')} kg</div>
+          </div>
+        `;
+
+        const maxZone = Math.max(1, ...Object.values(zones));
+        document.getElementById('intensity-bars').innerHTML = Object.entries(zones).map(([label, val]) => {
+          const pct = Math.round((val / Math.max(1, totalNL)) * 100);
+          const barW = Math.round((val / maxZone) * 100);
+          return `
+            <div class="space-y-1">
+              <div class="flex justify-between text-xs font-semibold tabular-nums">
+                <span class="text-slate-200">${label}</span>
+                <span class="text-slate-400">${val} reps (${pct}%)</span>
+              </div>
+              <div class="h-2.5 rounded-full bg-obsidian overflow-hidden border border-line">
+                <div class="h-full rounded-full bg-sky-400" style="width: ${barW}%"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        document.getElementById('volume-table-body').innerHTML = weekRows.map((r) => `
+          <tr>
+            <td class="py-2.5 pr-3 font-semibold text-white">${r.name}</td>
+            <td class="py-2.5 px-3">${r.nl}</td>
+            <td class="py-2.5 px-3 text-sky-300">${Math.round(r.tonPlan).toLocaleString('es-CL')} kg</td>
+            <td class="py-2.5 px-3 text-emerald-400 font-semibold">${r.donePct}%</td>
+            <td class="py-2.5 pl-3 text-amber-200">${Math.round(r.tonActual).toLocaleString('es-CL')} kg</td>
+          </tr>
+        `).join('');
+      }
+
+      function downloadFile(filename, content, mimeType) {
+        const blob = new Blob([content], { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      function exportCSV() {
+        const rows = [
+          ['Fase', 'Semana', 'Día', 'Ejercicio', 'Serie', '%/Modo', 'Peso_Plan_kg', 'Reps', 'Completado', 'Peso_Real_kg', 'RPE', 'Nota_Sesion']
+        ];
+        ['prep1', 'comp'].forEach((phKey) => {
+          const weeks = getWeeksForPhase(phKey);
+          weeks.forEach((days, wIdx) => {
+            days.forEach((session, dIdx) => {
+              const note = (state.notes[`${phKey}_w${wIdx}_d${dIdx}`] || '').replace(/"/g, '""');
+              session.blocks.forEach((blk, bIdx) => {
+                const exName = EXERCISES[blk.ex].name;
+                blk.sets.forEach((setObj, sIdx) => {
+                  const plan = getSetPlan(blk.ex, setObj, state.maxes);
+                  const key = `${phKey}_w${wIdx}_d${dIdx}_b${bIdx}_s${sIdx}`;
+                  const log = state.logs[key] || {};
+                  rows.push([
+                    phKey === 'comp' ? 'Comp' : 'Prep_1',
+                    `Sem ${wIdx + 1}`,
+                    `Día ${session.day}`,
+                    exName,
+                    sIdx + 1,
+                    plan.label,
+                    plan.loadKg,
+                    setObj.reps,
+                    log.done ? 'SI' : 'NO',
+                    log.weight ?? '',
+                    log.rpe ?? '',
+                    note
+                  ]);
+                });
+              });
+            });
+          });
+        });
+        const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n');
+        downloadFile('sheiko_streetlifting_tracker.csv', '\uFEFF' + csv, 'text/csv;charset=utf-8;');
+        showToast('CSV exportado para Excel.', 'success');
+      }
+
+      function openConfirm(message, action) {
+        pendingConfirmAction = action;
+        document.getElementById('confirm-message').textContent = message;
+        document.getElementById('confirm-box').classList.remove('hidden');
+      }
+
+      function closeConfirm() {
+        pendingConfirmAction = null;
+        document.getElementById('confirm-box').classList.add('hidden');
+      }
+
+      function bindEvents() {
+        // Navigation
+        document.querySelectorAll('[data-nav]').forEach((btn) => {
+          btn.addEventListener('click', () => setNav(btn.dataset.nav));
+        });
+
+        // Header timer quick jump
+        document.getElementById('header-timer-btn').addEventListener('click', () => {
+          setNav('train');
+          document.getElementById('rest-timer-panel').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
+
+        // Timer controls
+        document.getElementById('timer-toggle').addEventListener('click', toggleTimer);
+        document.getElementById('timer-reset').addEventListener('click', resetTimer);
+        document.querySelectorAll('.timer-preset').forEach((btn) => {
+          btn.addEventListener('click', () => startTimer(Number(btn.dataset.preset)));
+        });
+
+        // Phase / Week / Day
+        document.getElementById('phase-prep').addEventListener('click', () => {
+          state.phase = 'prep1';
+          state.weekIndex = 0;
+          state.dayIndex = 0;
+          saveState();
+          renderTrainView();
+        });
+        document.getElementById('phase-comp').addEventListener('click', () => {
+          state.phase = 'comp';
+          state.weekIndex = 0;
+          state.dayIndex = 0;
+          saveState();
+          renderTrainView();
+        });
+
+        document.getElementById('week-pills').addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-week]');
+          if (!btn) return;
+          state.weekIndex = Number(btn.dataset.week);
+          state.dayIndex = 0;
+          saveState();
+          renderTrainView();
+        });
+
+        document.getElementById('day-pills').addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-day]');
+          if (!btn) return;
+          state.dayIndex = Number(btn.dataset.day);
+          saveState();
+          renderTrainView();
+        });
+
+        // Session note
+        document.getElementById('session-note-input').addEventListener('input', (e) => {
+          const noteKey = `${state.phase}_w${state.weekIndex}_d${state.dayIndex}`;
+          state.notes[noteKey] = e.target.value;
+          saveState();
+        });
+
+        // Set toggles & inputs (delegated)
+        const exList = document.getElementById('exercises-list');
+        exList.addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-toggle-set]');
+          if (!btn) return;
+          const key = btn.dataset.toggleSet;
+          const current = state.logs[key] || { done: false, weight: '', rpe: '' };
+          const nextDone = !current.done;
+          state.logs[key] = { ...current, done: nextDone };
+          saveState();
+          renderTrainView();
+          if (nextDone) {
+            startTimer(timerDuration);
+            showToast(`Serie marcada · Descanso ${timerDuration}s iniciado`, 'info');
+          }
+        });
+
+        exList.addEventListener('input', (e) => {
+          const wInput = e.target.closest('[data-log-weight]');
+          if (wInput) {
+            const key = wInput.dataset.logWeight;
+            const current = state.logs[key] || { done: false, weight: '', rpe: '' };
+            state.logs[key] = { ...current, weight: wInput.value };
+            saveState();
+            return;
+          }
+          const rInput = e.target.closest('[data-log-rpe]');
+          if (rInput) {
+            const key = rInput.dataset.logRpe;
+            const current = state.logs[key] || { done: false, weight: '', rpe: '' };
+            state.logs[key] = { ...current, rpe: rInput.value };
+            saveState();
+          }
+        });
+
+        // Max inputs
+        const syncMaxInput = (id, field, fallback) => {
+          document.getElementById(id).addEventListener('change', (e) => {
+            const v = Number(e.target.value);
+            state.maxes[field] = Number.isFinite(v) && v >= 0 ? v : fallback;
+            saveState();
+            renderMaxView();
+            renderTrainView();
+            showToast('Máximos actualizados.', 'success');
+          });
+        };
+        syncMaxInput('input-bw', 'bw', DEFAULT_MAXES.bw);
+        syncMaxInput('input-pullup', 'pullup1rm', DEFAULT_MAXES.pullup1rm);
+        syncMaxInput('input-dip', 'dip1rm', DEFAULT_MAXES.dip1rm);
+        syncMaxInput('input-squat', 'squat1rm', DEFAULT_MAXES.squat1rm);
+
+        document.getElementById('step-125').addEventListener('click', () => {
+          state.maxes.rounding = 1.25;
+          saveState();
+          renderMaxView();
+          renderTrainView();
+        });
+        document.getElementById('step-250').addEventListener('click', () => {
+          state.maxes.rounding = 2.5;
+          saveState();
+          renderMaxView();
+          renderTrainView();
+        });
+
+        // Backup / Export / Reset
+        document.getElementById('btn-export-json').addEventListener('click', () => {
+          downloadFile('sheiko_streetlifting_backup.json', JSON.stringify(state, null, 2), 'application/json');
+          showToast('Respaldo JSON descargado.', 'success');
+        });
+
+        document.getElementById('btn-export-csv').addEventListener('click', exportCSV);
+
+        document.getElementById('input-import-json').addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            try {
+              const imported = JSON.parse(String(reader.result || '{}'));
+              if (!imported || typeof imported !== 'object' || !imported.maxes) {
+                throw new Error('Formato inválido');
+              }
+              state = {
+                nav: imported.nav || 'train',
+                phase: imported.phase === 'comp' ? 'comp' : 'prep1',
+                weekIndex: Number.isInteger(imported.weekIndex) ? imported.weekIndex : 0,
+                dayIndex: Number.isInteger(imported.dayIndex) ? imported.dayIndex : 0,
+                maxes: { ...DEFAULT_MAXES, ...imported.maxes },
+                logs: imported.logs || {},
+                notes: imported.notes || {}
+              };
+              saveState();
+              setNav(state.nav);
+              renderTrainView();
+              renderMaxView();
+              renderVolumeView();
+              showToast('Respaldo JSON importado.', 'success');
+            } catch (_) {
+              showToast('Archivo JSON no válido.', 'warn');
+            }
+          };
+          reader.readAsText(file);
+          e.target.value = '';
+        });
+
+        document.getElementById('btn-clear-logs').addEventListener('click', () => {
+          openConfirm('¿Limpiar todos los registros de series, RPE y notas manteniendo tus máximos?', () => {
+            state.logs = {};
+            state.notes = {};
+            saveState();
+            renderTrainView();
+            renderVolumeView();
+            closeConfirm();
+            showToast('Registros limpiados.', 'success');
+          });
+        });
+
+        document.getElementById('btn-reset-all').addEventListener('click', () => {
+          openConfirm('¿Restaurar todo a valores por defecto (BW 90 kg, +20/+25/110 kg, 1.25 kg) y borrar registros?', () => {
+            state = {
+              nav: 'train',
+              phase: 'prep1',
+              weekIndex: 0,
+              dayIndex: 0,
+              maxes: { ...DEFAULT_MAXES },
+              logs: {},
+              notes: {}
+            };
+            saveState();
+            setNav('train');
+            renderTrainView();
+            renderMaxView();
+            renderVolumeView();
+            closeConfirm();
+            showToast('Programa reiniciado.', 'success');
+          });
+        });
+
+        document.getElementById('confirm-no').addEventListener('click', closeConfirm);
+        document.getElementById('confirm-yes').addEventListener('click', () => {
+          if (typeof pendingConfirmAction === 'function') pendingConfirmAction();
+        });
+      }
+
+      // Init
+      bindEvents();
+      updateTimerUI();
+      setNav(state.nav);
+      renderTrainView();
+    })();
+  </script>
+</body>
+</html>
